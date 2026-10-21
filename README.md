@@ -51,6 +51,11 @@ Application web complète de **gestion de la maintenance industrielle** : suivi 
 - Notifications : tâche assignée, changement de statut, stock bas, plan échu, etc.
 - Tableaux de bord par rôle et export de données en Excel
 
+**Assistant IA SmartMaint**
+- Chat intégré pour les questions de maintenance industrielle
+- Diagnostic documentaire à partir des manuels PDF et de l'historique des interventions indexées (RAG)
+- Modèle local Llama 3.2 via Ollama, avec contrôle des accès par Spring Boot
+
 ## Rôles et espaces
 
 L'authentification repose sur **JWT** et l'accès est contrôlé par rôle, côté API comme côté interface.
@@ -90,6 +95,7 @@ Le frontend est servi par **Nginx**, qui fait aussi reverse proxy vers l'API. Le
 | Backend | Java 17, Spring Boot 3.5 (Web, Data JPA, Security, Validation), JWT (jjwt), Lombok, Maven |
 | Frontend | React 19, TypeScript, Vite, React Router 7, Axios, lucide-react, SheetJS (xlsx) |
 | Base de données | MySQL 8 |
+| Assistant IA | Python, FastAPI, Ollama (Llama 3.2), LangChain, ChromaDB |
 | Conteneurs | Docker (builds multi-étapes), Docker Compose |
 | Infrastructure | Terraform sur Microsoft Azure (VNet, NSG, IP publique, VM Ubuntu 24.04 + cloud-init) |
 | CI/CD | GitHub Actions : tests, build des images, push sur Docker Hub, déploiement SSH |
@@ -113,6 +119,7 @@ gmao/
 │       ├── services/        # Appels API (Axios)
 │       ├── components/  types/  hooks/  utils/
 ├── infra/                   # Terraform (Azure) + cloud-init
+├── ai-assistant/            # Service IA : chat, recherche documentaire et diagnostic
 ├── docs/samples/            # Exemple de catalogue fournisseurs à importer
 ├── .github/workflows/ci.yml # Pipeline CI/CD
 ├── docker-compose.yml       # Lancement local (build des images)
@@ -133,6 +140,14 @@ docker compose up --build
 ```
 
 L'application est disponible sur **http://localhost**.
+
+**Avec l'assistant IA (optionnel)** : renseigner `AI_INTERNAL_KEY` dans `.env`, puis lancer :
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.ai.yml up --build -d
+```
+
+Le premier démarrage télécharge les modèles Ollama. Les manuels PDF sont indexés pour la recherche documentaire.
 
 ### Option 2 : en local, sans Docker
 
@@ -161,6 +176,8 @@ npm run dev                 # http://localhost:5173
 | `DB_ROOT_PASSWORD` | Mot de passe root MySQL (Docker uniquement) |
 | `JWT_SECRET` | Clé de signature des jetons JWT (32 caractères minimum) |
 | `SUPERADMIN_PASSWORD` | Mot de passe du compte super-admin créé au démarrage |
+| `AI_INTERNAL_KEY` | Clé partagée entre Spring Boot et FastAPI |
+| `AI_ASSISTANT_URL` | Adresse du service IA : `http://ai-assistant:8000` dans Docker, `http://localhost:8000` en local |
 
 ## Déploiement et CI/CD
 
@@ -195,6 +212,7 @@ Toutes les routes sont préfixées par `/api` et protégées par JWT, sauf l'aut
 | Tags / Centres de coûts | `/api/tags`, `/api/tag-groups`, `/api/cost-centers` |
 | Utilisateurs / Équipes | `/api/users`, `/api/teams` |
 | Notifications | `/api/notifications` |
+| Assistant IA | `/api/ai/chat`, `/api/equipment/{id}/diagnostic` |
 
 
 ## Auteur

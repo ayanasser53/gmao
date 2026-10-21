@@ -26,6 +26,12 @@ import {
 } from "react-router-dom";
 
 import { getEquipmentById } from "../../services/equipmentService";
+import EquipmentDocumentIndexStatus from "../../components/EquipmentDocumentIndexStatus";
+
+import {
+  getEquipmentDocuments,
+  downloadEquipmentDocument,
+} from "../../services/equipmentDocumentService";
 import { getMaintenancePlans } from "../../services/maintenancePlanService";
 import {
   readEquipmentDocuments,
@@ -94,13 +100,13 @@ function EquipmentDetailsPage() {
   const source = searchParams.get("from");
   const backTarget =
     source === "activities"
-      ? { label: "Retour aux activit�s", path: `${basePath}/activities` }
+      ? { label: "Retour aux activités", path: `${basePath}/activities` }
       : source === "tasks"
-      ? { label: "Retour aux t�ches", path: `${basePath}/tasks` }
+      ? { label: "Retour aux tâches", path: `${basePath}/tasks` }
       : source === "spare-parts"
-      ? { label: "Retour aux pi�ces d�tach�es", path: `${basePath}/spare-parts` }
+      ? { label: "Retour aux pièces détachées", path: `${basePath}/spare-parts` }
       : {
-          label: basePath === "/technician" ? "Retour aux t�ches" : "Retour aux �quipements",
+          label: basePath === "/technician" ? "Retour aux tâches" : "Retour aux équipements",
           path: basePath === "/technician" ? `${basePath}/tasks` : `${basePath}/equipment`,
         };
 
@@ -120,22 +126,27 @@ function EquipmentDetailsPage() {
     useState<Set<number>>(new Set());
 
   useEffect(() => {
+    let cancelled = false;
+    const objectUrls: string[] = [];
+
     async function loadEquipment(): Promise<void> {
       if (!id || Number.isNaN(Number(id))) {
-        setError("Identifiant d'�quipement invalide.");
+        setError("Identifiant d'équipement invalide.");
         setLoading(false);
         return;
       }
 
-      try {
-        setLoading(true);
-        setError("");
+      setLoading(true);
+      setError("");
+      setSelectedDocumentIndex(null);
+      const equipmentId = Number(id);
 
-        const equipmentId = Number(id);
+      try {
         const [data, maintenancePlans] = await Promise.all([
           getEquipmentById(equipmentId),
           getMaintenancePlans().catch(() => []),
         ]);
+        if (cancelled) return;
 
         const maintenanceSparePartIds = new Set(
           maintenancePlans
@@ -146,30 +157,69 @@ function EquipmentDetailsPage() {
         );
 
         setEquipment(data);
-        setEquipmentDocuments(readEquipmentDocuments(equipmentId));
         setMaintenancePlanSparePartIds(maintenanceSparePartIds);
         setActiveTab("linked-equipment");
-      } catch (requestError) {
-        console.error(
-          "Erreur chargement �quipement :",
-          requestError,
-        );
 
-        setError(
-          "Impossible de charger les informations de l'�quipement.",
-        );
-      } finally {
+        // Conserver les photos et anciens documents du navigateur.
+        const localDocuments = readEquipmentDocuments(equipmentId);
+        setEquipmentDocuments(localDocuments);
         setLoading(false);
+
+        // Ajouter les documents persistants de MySQL sans bloquer la fiche.
+        try {
+          const backendDocuments = await getEquipmentDocuments(equipmentId);
+          if (cancelled) return;
+
+          const mysqlDocuments = await Promise.all(
+            backendDocuments.map(async (document) => {
+              try {
+                const blob = await downloadEquipmentDocument(equipmentId, document.id);
+                if (cancelled) return null;
+                const url = URL.createObjectURL(blob);
+                objectUrls.push(url);
+                const result: StoredEquipmentDocument = {
+                  id: `mysql-${document.id}`,
+                  name: document.name,
+                  type: document.type || "application/pdf",
+                  dataUrl: url,
+                  isPhoto: false,
+                  createdAt: new Date().toISOString(),
+                };
+                return result;
+              } catch (downloadError) {
+                console.error(`Impossible de charger le document ${document.id} :`, downloadError);
+                return null;
+              }
+            }),
+          );
+          if (cancelled) return;
+          const downloadedDocuments = mysqlDocuments.filter(
+            (document): document is StoredEquipmentDocument => document !== null,
+          );
+          setEquipmentDocuments([...localDocuments, ...downloadedDocuments]);
+        } catch (documentError) {
+          console.error("Erreur de chargement des documents MySQL :", documentError);
+        }
+      } catch (requestError) {
+        if (cancelled) return;
+        console.error("Erreur chargement équipement :", requestError);
+        setError("Impossible de charger les informations de l'équipement.");
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     }
 
     void loadEquipment();
+    return () => {
+      cancelled = true;
+      objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
   }, [id]);
 
   if (loading) {
     return (
       <div className="equipment-detail-state">
-        Chargement de l'�quipement...
+        Chargement de l'équipement...
       </div>
     );
   }
@@ -178,7 +228,7 @@ function EquipmentDetailsPage() {
     return (
       <div className="equipment-detail-state">
         <p>
-          {error || "�quipement introuvable."}
+          {error || "Équipement introuvable."}
         </p>
 
         <button
@@ -247,7 +297,7 @@ function EquipmentDetailsPage() {
 
         <div className="equipment-detail-title">
           <span className="admin-page-eyebrow">
-            Fiche �quipement
+            Fiche équipement
           </span>
 
           <h1>{equipment.name}</h1>
@@ -283,7 +333,7 @@ function EquipmentDetailsPage() {
 
               <p>
                 {equipment.description ||
-                  "Aucune description renseign�e."}
+                  "Aucune description renseignée."}
               </p>
             </div>
 
@@ -292,10 +342,10 @@ function EquipmentDetailsPage() {
                 <MapPin size={20} />
 
                 <div>
-                  <span>Centre de co�t</span>
+                  <span>Centre de coût</span>
 
                   <strong>
-                    {equipment.costCenterName || "Non d�fini"}
+                    {equipment.costCenterName || "Non défini"}
                   </strong>
                 </div>
               </div>
@@ -345,7 +395,7 @@ function EquipmentDetailsPage() {
                   ))
                 ) : (
                   <p className="equipment-detail-muted">
-                    Aucun tag associ�.
+                    Aucun tag associé.
                   </p>
                 )}
               </div>
@@ -381,12 +431,15 @@ function EquipmentDetailsPage() {
                         )}
                         <span>{document.name}</span>
                       </button>
+                        {document.id.startsWith("mysql-") && (
+                          <EquipmentDocumentIndexStatus equipmentId={equipment.id} documentId={Number(document.id.slice(6))} />
+                        )}
                     </span>
                   ))}
                 </div>
               ) : (
                 <p className="equipment-detail-muted">
-                  Aucun document ou photo associ�.
+                  Aucun document ou photo associé.
                 </p>
               )}
             </div>
@@ -404,7 +457,7 @@ function EquipmentDetailsPage() {
           }
           onClick={() => setActiveTab("linked-equipment")}
         >
-          �quipements li�s
+          Équipements liés
           <span>{linkedEquipment.length}</span>
         </button>
 
@@ -417,7 +470,7 @@ function EquipmentDetailsPage() {
           }
           onClick={() => setActiveTab("linked-spare-parts")}
         >
-          Pi�ces li�es
+          Pièces liées
           <span>{linkedSpareParts.length}</span>
         </button>
       </div>
@@ -449,7 +502,7 @@ function EquipmentDetailsPage() {
 
                     <div className="linked-compact-meta">
                       <span>
-                        Code article : {linked.itemCode || "Non d�fini"}
+                        Code article : {linked.itemCode || "Non défini"}
                       </span>
 
                       <span>Identifiant : {linked.id}</span>
@@ -457,14 +510,14 @@ function EquipmentDetailsPage() {
                   </div>
 
                   <div className="linked-compact-action">
-                    <span>Voir le d�tail</span>
+                    <span>Voir le détail</span>
                     <ChevronRight size={18} />
                   </div>
                 </button>
               ))
             ) : (
               <div className="equipment-detail-empty">
-                Aucun �quipement li�.
+                Aucun équipement lié.
               </div>
             )}
           </div>
@@ -497,21 +550,21 @@ function EquipmentDetailsPage() {
                     <strong>{part.name}</strong>
 
                     <div className="linked-compact-meta">
-                      <span>Code : {part.code || "Non d�fini"}</span>
+                      <span>Code : {part.code || "Non défini"}</span>
 
-                      <span>Quantit� en stock : {part.quantity ?? 0}</span>
+                      <span>Quantité en stock : {part.quantity ?? 0}</span>
                     </div>
                   </div>
 
                   <div className="linked-compact-action">
-                    <span>Voir le d�tail</span>
+                    <span>Voir le détail</span>
                     <ChevronRight size={18} />
                   </div>
                 </button>
               ))
             ) : (
               <div className="equipment-detail-empty">
-                Aucune pi�ce de rechange li�e.
+                Aucune pièce de rechange liée.
               </div>
             )}
           </div>
@@ -523,7 +576,7 @@ function EquipmentDetailsPage() {
           className="maintenance-photo-preview-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="Aper�u des documents"
+          aria-label="Aperçu des documents"
         >
           <div className="maintenance-photo-preview">
             <div className="maintenance-photo-preview-header">
@@ -540,16 +593,16 @@ function EquipmentDetailsPage() {
                   href={selectedDocument.dataUrl}
                   download={selectedDocument.name}
                   className="maintenance-document-download"
-                  aria-label={`T�l�charger ${selectedDocument.name}`}
+                  aria-label={`Télécharger ${selectedDocument.name}`}
                 >
                   <Download size={18} />
-                  T�l�charger
+                  Télécharger
                 </a>
 
                 <button
                   type="button"
                   onClick={() => setSelectedDocumentIndex(null)}
-                  aria-label="Fermer l'aper�u"
+                  aria-label="Fermer l'aperçu"
                 >
                   <X size={20} />
                 </button>
@@ -562,7 +615,7 @@ function EquipmentDetailsPage() {
                   type="button"
                   className="maintenance-photo-preview-nav previous"
                   onClick={showPreviousDocument}
-                  aria-label="Document pr�c�dent"
+                  aria-label="Document précédent"
                 >
                   <ChevronLeft size={28} />
                 </button>
@@ -588,14 +641,14 @@ function EquipmentDetailsPage() {
                   <FileText size={44} />
                   <strong>{selectedDocument.name}</strong>
                   <span>
-                    Ce format ne peut pas �tre affich� directement dans le
+                    Ce format ne peut pas être affiché directement dans le
                     navigateur.
                   </span>
                   <a
                     href={selectedDocument.dataUrl}
                     download={selectedDocument.name}
                   >
-                    T�l�charger
+                    Télécharger
                   </a>
                 </div>
               )}

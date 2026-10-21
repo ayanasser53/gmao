@@ -6,6 +6,7 @@ import {
   type FormEvent,
 } from "react";
 
+
 import {
   ArrowLeft,
   Camera,
@@ -63,6 +64,13 @@ import type { CostCenter } from "../../types/costCenter";
 import type { SparePart } from "../../types/sparePart";
 import { useWorkspaceBasePath } from "../../hooks/useWorkspaceBasePath";
 
+import {
+  getEquipmentDocuments,
+  uploadEquipmentDocument,
+  downloadEquipmentDocument,
+} from "../../services/equipmentDocumentService";
+import EquipmentDocumentIndexStatus from "../../components/EquipmentDocumentIndexStatus";
+
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL;
 
 type EquipmentDocumentDraft = {
@@ -72,6 +80,8 @@ type EquipmentDocumentDraft = {
   url: string;
   dataUrl: string;
   isPhoto: boolean;
+  backendDocumentId?: number;
+  file?: File;
 };
 
 const initialForm: EquipmentPayload = {
@@ -364,9 +374,9 @@ function EquipmentPage() {
     setDrawerOpen(true);
   }
 
-  function openEditDrawer(
-    item: Equipment,
-  ): void {
+  async function openEditDrawer(
+  item: Equipment,
+): Promise<void> {
     setEditingId(item.id);
 
     setForm({
@@ -407,6 +417,28 @@ function EquipmentPage() {
     setSelectedEquipmentDocumentIndex(null);
     setError("");
     setDrawerOpen(true);
+
+    try {
+      const backendDocuments = await getEquipmentDocuments(item.id);
+      const mysqlDocuments: EquipmentDocumentDraft[] = await Promise.all(
+        backendDocuments.map(async (document) => {
+          const blob = await downloadEquipmentDocument(item.id, document.id);
+          return {
+            id: `mysql-${document.id}`,
+            backendDocumentId: document.id,
+            name: document.name,
+            type: document.type || "application/pdf",
+            url: URL.createObjectURL(blob),
+            dataUrl: "",
+            isPhoto: false,
+          };
+        }),
+      );
+      setEquipmentDocuments((previous) => [...previous, ...mysqlDocuments]);
+    } catch (requestError) {
+      console.error("Erreur chargement documents MySQL :", requestError);
+      setError("Impossible de charger les documents MySQL.");
+    }
   }
 
   function closeDrawer(): void {
@@ -459,6 +491,7 @@ function EquipmentPage() {
           url: dataUrl,
           dataUrl,
           isPhoto,
+          file,
         };
       }),
     );
@@ -472,6 +505,11 @@ function EquipmentPage() {
   function removeEquipmentDocument(
     documentId: string,
   ): void {
+    const existingDocument = equipmentDocuments.find((document) => document.id === documentId);
+    if (existingDocument?.backendDocumentId) {
+      setError("La suppression d’un PDF MySQL n’est pas encore activée. Le document est conservé.");
+      return;
+    }
     setEquipmentDocuments((previous) => {
       const documentToRemove = previous.find(
         (document) => document.id === documentId,
@@ -775,11 +813,33 @@ function EquipmentPage() {
                 : item,
             ),
       );
-      writeEquipmentDocuments(
-        saved.id,
-        toStoredDocuments(equipmentDocuments),
-      );
+      // Envoyer les nouveaux PDF dans MySQL
+const newPdfDocuments = equipmentDocuments.filter(
+  (document) =>
+    document.file &&
+    !document.isPhoto &&
+    document.name.toLowerCase().endsWith(".pdf"),
+);
 
+for (const document of newPdfDocuments) {
+  await uploadEquipmentDocument(
+    saved.id,
+    document.file!,
+  );
+}
+
+// Conserver les anciens documents et les photos dans localStorage,
+// sans y enregistrer les nouveaux PDF.
+const localDocuments = equipmentDocuments.filter(
+  (document) => !newPdfDocuments.includes(document) && !document.backendDocumentId,
+);
+
+writeEquipmentDocuments(
+  saved.id,
+  toStoredDocuments(localDocuments),
+);
+
+      setSaving(false);
       closeDrawer();
     } catch (requestError) {
       console.error(
@@ -1495,6 +1555,9 @@ return (
                           )}
                           <span>{document.name}</span>
                         </button>
+                        {editingId !== null && document.backendDocumentId !== undefined && (
+                          <EquipmentDocumentIndexStatus equipmentId={editingId} documentId={document.backendDocumentId} />
+                        )}
 
                         <button
                           type="button"

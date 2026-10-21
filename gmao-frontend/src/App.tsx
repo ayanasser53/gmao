@@ -88,6 +88,8 @@ import ProviderMaintenancePlansCalendarPage from "./pages/provider/ProviderMaint
 import ProviderMaintenancePlanDetailsPage from "./pages/provider/ProviderMaintenancePlanDetailsPage";
 
 import { getAuthenticatedRole } from "./services/authService";
+import { useLocation } from "react-router-dom";
+import AiAssistantWidget from "./components/AiAssistantWidget";
 
 function DashboardRedirect() {
   const role = getAuthenticatedRole();
@@ -102,6 +104,35 @@ function DashboardRedirect() {
           : "/admin/dashboard";
 
   return <Navigate to={target} replace />;
+}
+
+function AiAssistantVisibility() {
+  const location = useLocation();
+  const role = getAuthenticatedRole();
+
+  const allowedRoles = [
+    "ADMIN",
+    "SUPERADMIN",
+    "SUPERVISOR",
+    "TECHNICIAN",
+    "SERVICE_PROVIDER",
+  ];
+
+  const isAllowedRole = allowedRoles.includes(role);
+
+  const isAllowedPage =
+    location.pathname.startsWith("/admin/") ||
+    location.pathname === "/admin" ||
+    location.pathname.startsWith("/technician/") ||
+    location.pathname === "/technician" ||
+    location.pathname.startsWith("/provider/") ||
+    location.pathname === "/provider";
+
+  if (!isAllowedRole || !isAllowedPage) {
+    return null;
+  }
+
+  return <AiAssistantWidget />;
 }
 
 function App() {
@@ -472,6 +503,8 @@ function App() {
           }
         />
       </Routes>
+
+      <AiAssistantVisibility />
     </BrowserRouter>
   );
 }

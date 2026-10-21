@@ -6,3 +6,15 @@
 .terraform/
 *.tfstate
 *.tfstate.backup
+/backups/
+
+# Fichiers générés et sauvegardes locales
+__pycache__/
+*.py[cod]
+*.bak
+*.log
+/python-wheels/
+/ai-assistant/app/*_backup.py
+/ai-assistant/app/*_avant_optimisation.py
+/gmao-frontend/erreurs_equipment.txt
+/docs/analyse-assistant-*.md

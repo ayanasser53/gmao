@@ -29,6 +29,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
       APP_SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD}
+      AI_ASSISTANT_URL: ${AI_ASSISTANT_URL:-http://ai-assistant:8000}
+      AI_INTERNAL_KEY: ${AI_INTERNAL_KEY:-}
       JAVA_TOOL_OPTIONS: "-Xmx384m"
     volumes:
       - gmao_uploads:/app/uploads

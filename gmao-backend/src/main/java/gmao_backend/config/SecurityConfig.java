@@ -94,6 +94,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/maintenance-plans/*/status")
                         .hasAnyRole("ADMIN", "SUPERVISOR")
 
+                        // Même liste que le contrôle de méthode du diagnostic.
+                        .requestMatchers(HttpMethod.POST, "/api/equipment/*/diagnostic")
+                        .hasAnyRole("SUPERADMIN", "ADMIN", "SUPERVISOR", "TECHNICIAN")
                         // Le superviseur consulte et pilote, mais ne supprime pas.
                         .requestMatchers(HttpMethod.DELETE, "/api/**")
                         .hasAnyRole("SUPERADMIN", "ADMIN")

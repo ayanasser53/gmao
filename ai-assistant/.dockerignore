@@ -1,0 +1,10 @@
+__pycache__/
+**/__pycache__/
+*.pyc
+**/*.pyc
+*.bak
+**/*.bak
+app/*_backup.py
+app/*_avant_optimisation.py
+documents/
+tests/
