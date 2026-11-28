@@ -247,25 +247,32 @@ public class EquipmentService {
     }
 
     private void clearImage(Equipment equipment) {
-        equipment.setImage(null);
-        equipment.setImageName(null);
-        equipment.setImageContentType(null);
-        equipment.setImageSize(null);
-        equipment.setImageData(null);
-    }
+    equipment.setImage(null);
+    equipment.setImageName(null);
+    equipment.setImageContentType(null);
+    equipment.setImageSize(null);
+    equipment.setImageData(null);
+}
 
-    private Equipment findEntityById(
-            Long id
-    ) {
-        return equipmentRepository
-                .findByIdAndUsineId(id, currentUserProvider.requireUsineId())
-                .orElseThrow(
-                        () ->
-                                new ResourceNotFoundException(
-                                        "Équipement introuvable."
-                                )
-                );
-    }
+// Récupérer un équipement autorisé pour le diagnostic IA
+@Transactional(readOnly = true)
+public Equipment getEquipmentForDiagnostic(Long id) {
+    return findEntityById(id);
+}
+
+// Méthode existante : ne pas modifier
+private Equipment findEntityById(Long id) {
+    return equipmentRepository
+            .findByIdAndUsineId(
+                    id,
+                    currentUserProvider.requireUsineId()
+            )
+            .orElseThrow(() ->
+                    new ResourceNotFoundException(
+                            "Équipement introuvable."
+                    )
+            );
+}
 
     private CostCenter resolveCostCenter(
             Long id
